@@ -5,7 +5,7 @@ plugins {
 }
 android {
     namespace = "com.echoairgroup.haven"
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig {
         applicationId = "com.echoairgroup.haven"
         minSdk = 28
