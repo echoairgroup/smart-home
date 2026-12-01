@@ -1,14 +1,8 @@
 package com.echoairgroup.haven
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -34,7 +28,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.echoairgroup.haven.data.*
 import com.echoairgroup.haven.integrations.HaEntity
 import com.echoairgroup.haven.integrations.HomeAssistantApi
@@ -186,8 +179,6 @@ private fun Dashboard(userId: String, email: String) {
     var addRoom by remember { mutableStateOf(false) }
     var addDevice by remember { mutableStateOf(false) }
     var addDraft by remember { mutableStateOf(false) }
-    var pendingUrl by remember { mutableStateOf("") }
-    var pendingToken by remember { mutableStateOf("") }
 
     suspend fun reloadHousehold() {
         busy = true
@@ -241,11 +232,6 @@ private fun Dashboard(userId: String, email: String) {
                 snackbar.showSnackbar(e.message ?: "Home Assistant connection failed.")
             }
         }
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) connectHomeAssistant(pendingUrl, pendingToken)
-        else scope.launch { snackbar.showSnackbar("Local network access is needed to reach your home server.") }
     }
 
     if (busy && home == null) { LoadingView(); return }
@@ -312,22 +298,38 @@ private fun Dashboard(userId: String, email: String) {
                         onSettings = { selected = HavenTab.MORE },
                         onDevices = { selected = HavenTab.DEVICES },
                         onRefresh = { scope.launch { reloadHousehold(); reloadHomeAssistant() } },
-                        onToggle = { entity, enabled ->
+                        onAction = { entity, action ->
                             val cfg = credentials ?: return@HomePage
                             scope.launch {
                                 try {
-                                    HomeAssistantApi.service(cfg.url, cfg.token, entity.domain, if (enabled) "turn_on" else "turn_off", entity.entityId)
+                                    val service = when (action) {
+                                        "temp_up" -> "set_temperature"
+                                        "temp_down" -> "set_temperature"
+                                        else -> action
+                                    }
+                                    val extra = when (action) {
+                                        "temp_up" -> org.json.JSONObject().put("temperature", ((entity.targetTemperature ?: 20.0) + 0.5))
+                                        "temp_down" -> org.json.JSONObject().put("temperature", ((entity.targetTemperature ?: 20.0) - 0.5))
+                                        else -> org.json.JSONObject()
+                                    }
+                                    HomeAssistantApi.service(cfg.url, cfg.token, entity.domain, service, entity.entityId, extra)
                                     reloadHomeAssistant()
                                 } catch (e: Exception) { snackbar.showSnackbar(e.message ?: "Device command failed.") }
                             }
                         }
                     )
                     HavenTab.ROOMS -> RoomsPage(rooms, devices) { addRoom = true }
-                    HavenTab.DEVICES -> DevicesPage(devices, rooms, entities, haOnline, { addDevice = true }) { entity, enabled ->
+                    HavenTab.DEVICES -> DevicesPage(devices, rooms, entities, haOnline, { addDevice = true }) { entity, action ->
                         val cfg = credentials ?: return@DevicesPage
                         scope.launch {
                             try {
-                                HomeAssistantApi.service(cfg.url, cfg.token, entity.domain, if (enabled) "turn_on" else "turn_off", entity.entityId)
+                                val service = if (action == "temp_up" || action == "temp_down") "set_temperature" else action
+                                val extra = when (action) {
+                                    "temp_up" -> org.json.JSONObject().put("temperature", ((entity.targetTemperature ?: 20.0) + 0.5))
+                                    "temp_down" -> org.json.JSONObject().put("temperature", ((entity.targetTemperature ?: 20.0) - 0.5))
+                                    else -> org.json.JSONObject()
+                                }
+                                HomeAssistantApi.service(cfg.url, cfg.token, entity.domain, service, entity.entityId, extra)
                                 reloadHomeAssistant()
                             } catch (e: Exception) { snackbar.showSnackbar(e.message ?: "Device command failed.") }
                         }
@@ -343,14 +345,7 @@ private fun Dashboard(userId: String, email: String) {
                     }
                     HavenTab.MORE -> MorePage(
                         email, home!!, credentials, haOnline, entities, inviteCode,
-                        onConnect = { url, token ->
-                            pendingUrl = url
-                            pendingToken = token
-                            if (Build.VERSION.SDK_INT >= 37 && isLocalAddress(url) &&
-                                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
-                            ) permissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
-                            else connectHomeAssistant(url, token)
-                        },
+                        onConnect = { url, token -> connectHomeAssistant(url, token) },
                         onDisconnect = { TokenVault.clear(context); credentials = null; entities = emptyList(); haOnline = false },
                         onInvite = { role ->
                             scope.launch {
@@ -437,9 +432,9 @@ private fun HouseholdSetup(busy: Boolean, onCreate: (String) -> Unit, onJoin: (S
 private fun HomePage(
     home: Household, rooms: List<Room>, devices: List<Device>, entities: List<HaEntity>,
     online: Boolean, activity: List<Activity>, onSettings: () -> Unit, onDevices: () -> Unit,
-    onRefresh: () -> Unit, onToggle: (HaEntity, Boolean) -> Unit
+    onRefresh: () -> Unit, onAction: (HaEntity, String) -> Unit
 ) {
-    val controls = entities.filter { it.domain in setOf("light", "switch", "fan", "input_boolean") }.take(8)
+    val controls = entities.filter { it.domain in setOf("light", "switch", "fan", "input_boolean", "media_player", "cover", "climate") }.take(8)
     LazyColumn(Modifier.fillMaxSize().background(Paper), contentPadding = PaddingValues(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -476,7 +471,7 @@ private fun HomePage(
         }
         if (online) {
             item { Heading("QUICK CONTROLS", controls.size.toString()) }
-            items(controls, key = { it.entityId }) { EntityCard(it, onToggle) }
+            items(controls, key = { it.entityId }) { EntityCard(it, onAction) }
         } else {
             item {
                 PanelCard {
@@ -550,7 +545,7 @@ private fun RoomsPage(rooms: List<Room>, devices: List<Device>, onAdd: () -> Uni
 }
 
 @Composable
-private fun DevicesPage(devices: List<Device>, rooms: List<Room>, entities: List<HaEntity>, online: Boolean, onAdd: () -> Unit, onToggle: (HaEntity, Boolean) -> Unit) {
+private fun DevicesPage(devices: List<Device>, rooms: List<Room>, entities: List<HaEntity>, online: Boolean, onAdd: () -> Unit, onAction: (HaEntity, String) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().background(Paper), contentPadding = PaddingValues(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             PageTitle("Devices", "Your household inventory and live devices.")
@@ -558,7 +553,7 @@ private fun DevicesPage(devices: List<Device>, rooms: List<Room>, entities: List
         }
         if (online) {
             item { Heading("LIVE HOME ASSISTANT DEVICES", entities.size.toString()) }
-            items(entities.filter { it.domain in setOf("light", "switch", "fan", "input_boolean") }, key = { it.entityId }) { EntityCard(it, onToggle) }
+            items(entities.filter { it.domain in setOf("light", "switch", "fan", "input_boolean", "media_player", "cover", "climate", "sensor") }, key = { it.entityId }) { EntityCard(it, onAction) }
         } else item { EmptyPanel("No live integration", "Connect Home Assistant in More to control supported devices.") }
         item { Heading("SAVED INVENTORY", devices.size.toString()) }
         if (devices.isEmpty()) item { Text("Your inventory is empty. Add a device to keep track of it.", color = Muted) }
@@ -580,17 +575,65 @@ private fun DevicesPage(devices: List<Device>, rooms: List<Room>, entities: List
 }
 
 @Composable
-private fun EntityCard(entity: HaEntity, onToggle: (HaEntity, Boolean) -> Unit) {
+private fun EntityCard(entity: HaEntity, onAction: (HaEntity, String) -> Unit) {
     PanelCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (entity.domain == "light") Icons.Default.Lightbulb else Icons.Default.PowerSettingsNew, contentDescription = null, tint = if (entity.state == "on") Green else Muted)
+            Icon(
+                when (entity.domain) {
+                    "light" -> Icons.Default.Lightbulb
+                    "media_player" -> Icons.Default.Tv
+                    "climate" -> Icons.Default.Thermostat
+                    "cover" -> Icons.Default.Blinds
+                    "sensor" -> Icons.Default.Sensors
+                    else -> Icons.Default.PowerSettingsNew
+                },
+                contentDescription = null,
+                tint = if (entity.state == "on") Green else Muted
+            )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(entity.name, color = Ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(entity.domain + " · " + entity.state, color = Muted, style = MaterialTheme.typography.bodySmall)
+                val value = entity.state + (entity.unit?.let { " $it" } ?: "")
+                Text(entity.domain.replace('_', ' ') + " · " + value, color = Muted, style = MaterialTheme.typography.bodySmall)
             }
-            if (entity.state == "on" || entity.state == "off") Switch(checked = entity.state == "on", onCheckedChange = { onToggle(entity, it) })
-            else Text(entity.state, color = Muted, style = MaterialTheme.typography.labelSmall)
+            if (entity.domain in setOf("light", "switch", "fan", "input_boolean", "media_player") && entity.state in setOf("on", "off")) {
+                Switch(
+                    checked = entity.state == "on",
+                    onCheckedChange = { onAction(entity, if (it) "turn_on" else "turn_off") }
+                )
+            } else if (entity.domain == "sensor" || entity.domain == "binary_sensor") {
+                Text(entity.state, color = GreenDark, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        when (entity.domain) {
+            "media_player" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = { onAction(entity, "media_play_pause") }) { Icon(Icons.Default.PlayArrow, contentDescription = null); Text("Play / pause") }
+                OutlinedButton(onClick = { onAction(entity, "volume_down") }) { Icon(Icons.Default.VolumeDown, contentDescription = "Volume down") }
+                OutlinedButton(onClick = { onAction(entity, "volume_up") }) { Icon(Icons.Default.VolumeUp, contentDescription = "Volume up") }
+            }
+            "cover" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = { onAction(entity, "open_cover") }) { Text("Open") }
+                OutlinedButton(onClick = { onAction(entity, "stop_cover") }) { Text("Stop") }
+                OutlinedButton(onClick = { onAction(entity, "close_cover") }) { Text("Close") }
+            }
+            "climate" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val current = entity.currentTemperature?.let { "%.1f°".format(it) } ?: "—"
+                val target = entity.targetTemperature?.let { "%.1f°".format(it) } ?: "—"
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("CURRENT", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        Text(current, color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("TARGET", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        Text(target, color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onAction(entity, "temp_down") }) { Icon(Icons.Default.Remove, contentDescription = "Lower temperature") }
+                    FilledTonalButton(onClick = { onAction(entity, "temp_up") }) { Icon(Icons.Default.Add, contentDescription = "Raise temperature"); Text("0.5°") }
+                }
+            }
         }
     }
 }
@@ -700,12 +743,6 @@ private fun MorePage(
             }
         }
     }
-}
-
-private fun isLocalAddress(raw: String): Boolean {
-    val host = runCatching { Uri.parse(raw).host.orEmpty().lowercase() }.getOrDefault("")
-    return host == "localhost" || host.endsWith(".local") || host.startsWith("192.168.") || host.startsWith("10.") ||
-        Regex("^172\\.(1[6-9]|2[0-9]|3[01])\\.").containsMatchIn(host)
 }
 
 @Composable
