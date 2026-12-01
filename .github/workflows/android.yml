@@ -1,0 +1,50 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main, android-native]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.8.2"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - name: Install Android 17 preview SDK
+        run: |
+          sdkmanager --channel=3 --list > /tmp/sdk-packages.txt
+          BUILD_TOOLS_PACKAGE="$(awk -F '|' '/build-tools;37/ { gsub(/[[:space:]]/, "", $1); print $1 }' /tmp/sdk-packages.txt | sort -V | tail -n 1)"
+          if [ -z "$BUILD_TOOLS_PACKAGE" ]; then
+            echo "Android 17 build-tools package was not found in the preview channel."
+            exit 1
+          fi
+          sdkmanager --channel=3 --install "platforms;android-37.0" "$BUILD_TOOLS_PACKAGE" "platform-tools"
+      - name: Build debug APK
+        run: gradle --no-daemon assembleDebug
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: haven-android-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
