@@ -76,37 +76,37 @@ class HavenRepository {
     suspend fun householdFor(userId: String): HouseholdMembership? =
         supabase.from("household_members")
             .select(columns = Columns.raw("household_id, role, created_at, households(id, name, created_at)")) {
-                eq("user_id", userId)
+                filter { eq("user_id", userId) }
             }
             .decodeList<HouseholdMembership>()
             .firstOrNull()
 
     suspend fun profileName(userId: String): String? =
         supabase.from("profiles").select {
-            eq("id", userId)
+            filter { eq("id", userId) }
         }.decodeSingleOrNull<ProfileRecord>()?.fullName
 
     suspend fun rooms(householdId: String): List<RoomRecord> =
         supabase.from("rooms").select {
-            eq("household_id", householdId)
+            filter { eq("household_id", householdId) }
             order("created_at", Order.ASCENDING)
         }.decodeList()
 
     suspend fun devices(householdId: String): List<DeviceRecord> =
         supabase.from("devices").select {
-            eq("household_id", householdId)
+            filter { eq("household_id", householdId) }
             order("created_at", Order.ASCENDING)
         }.decodeList()
 
     suspend fun automations(householdId: String): List<AutomationDraft> =
         supabase.from("automation_drafts").select {
-            eq("household_id", householdId)
+            filter { eq("household_id", householdId) }
             order("created_at", Order.DESCENDING)
         }.decodeList()
 
     suspend fun events(householdId: String): List<ActivityEvent> =
         supabase.from("activity_events").select {
-            eq("household_id", householdId)
+            filter { eq("household_id", householdId) }
             limit(40)
             order("created_at", Order.DESCENDING)
         }.decodeList()
@@ -115,18 +115,18 @@ class HavenRepository {
         supabase.from("household_members").select(
             columns = Columns.raw("user_id, role, created_at, profiles(full_name)")
         ) {
-            eq("household_id", householdId)
+            filter { eq("household_id", householdId) }
             order("created_at", Order.ASCENDING)
         }.decodeList()
 
     suspend fun presence(householdId: String): List<MemberPresence> =
         supabase.from("member_presence").select {
-            eq("household_id", householdId)
+            filter { eq("household_id", householdId) }
         }.decodeList()
 
     suspend fun energyReadings(householdId: String): List<EnergyReading> =
         supabase.from("energy_readings").select {
-            eq("household_id", householdId)
+            filter { eq("household_id", householdId) }
             order("measured_at", Order.ASCENDING)
             limit(90)
         }.decodeList()
@@ -169,29 +169,31 @@ class HavenRepository {
         supabase.from("member_presence").update(
             PresenceUpdate(presence, java.time.OffsetDateTime.now().toString())
         ) {
-            eq("household_id", householdId)
-            eq("user_id", userId)
+            filter { eq("household_id", householdId) }
+            filter { eq("user_id", userId) }
         }
     }
 
     suspend fun updateRole(householdId: String, userId: String, role: String) {
         supabase.from("household_members").update(RoleUpdate(role)) {
-            eq("household_id", householdId)
-            eq("user_id", userId)
+            filter { eq("household_id", householdId) }
+            filter { eq("user_id", userId) }
         }
     }
 
     suspend fun updateProfile(userId: String, fullName: String) {
         supabase.from("profiles").update(ProfileUpdate(fullName.trim())) {
-            eq("id", userId)
+            filter { eq("id", userId) }
         }
     }
 
     suspend fun deleteRecord(table: String, householdId: String, recordId: String) {
         require(table in setOf("rooms", "devices", "automation_drafts")) { "Unsupported record type." }
         supabase.from(table).delete {
-            eq("household_id", householdId)
-            eq("id", recordId)
+            filter {
+                eq("household_id", householdId)
+                eq("id", recordId)
+            }
         }
     }
 

@@ -30,8 +30,15 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: ''
-      - name: Install Android SDK platform
-        run: sdkmanager --install "platforms;android-36" "platform-tools"
+      - name: Install Android 17 preview SDK
+        run: |
+          sdkmanager --channel=3 --list > /tmp/sdk-packages.txt
+          BUILD_TOOLS_PACKAGE="$(awk -F '|' '/build-tools;37/ { gsub(/[[:space:]]/, "", $1); print $1 }' /tmp/sdk-packages.txt | sort -V | tail -n 1)"
+          if [ -z "$BUILD_TOOLS_PACKAGE" ]; then
+            echo "Android 17 build-tools package was not found in the preview channel."
+            exit 1
+          fi
+          sdkmanager --channel=3 --install "platforms;android-37" "$BUILD_TOOLS_PACKAGE" "platform-tools"
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
