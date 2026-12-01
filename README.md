@@ -1,51 +1,58 @@
-# Haven — Smart Home
+# Haven for Android
 
-Haven is a private, installable smart-home dashboard for a household. This first release is a static PWA with live weather for Heino and a Supabase-backed household database. It never pretends a device is connected when there is no real integration.
+Haven is a native Android smart-home companion, designed first for the Nothing Phone 3a. It uses Kotlin and Jetpack Compose and connects to the existing Haven Supabase project.
 
-## Included
-- Responsive Dutch dashboard with desktop sidebar and mobile navigation.
-- Installable PWA and offline-cached app shell.
-- Live weather for Heino through Open-Meteo.
-- Supabase email/password authentication.
-- Household creation, member roles and one-time invitation codes.
-- Persistent room, device inventory, automation-draft and activity records.
-- Row Level Security policies for household data.
-- No paid API, device purchase or SmartThings subscription required for these features.
+## Android-only direction
 
-## Honest integration status
-- Samsung QE43Q67DAUXXN is not directly controlled in this version. A device entry is inventory only. The official SmartThings cloud API is not used because this project must stay free. Direct local Samsung control needs a local integration/bridge online inside the home network.
-- A Bluetooth speaker cannot be controlled remotely by a cloud-only website unless a connected device/local bridge exposes it.
-- Automation rules are saved as drafts only. A website that is closed cannot run reliable 24/7 automations; a local always-on runtime is needed before rules can be activated.
-- Energy measurements and the TV ambient-light sensor are not invented. They can be shown when a supported source is connected.
+The Android app is the product. The previous browser dashboard is not part of this Android branch. The existing Supabase schema is preserved so household data and access rules remain compatible.
 
-## 1. Create the free Supabase project
-1. Create a project on Supabase Free.
-2. Open SQL Editor and run the complete script in the supabase folder (schema.sql).
-3. In Project Settings → API, copy the Project URL and anon/publishable key.
-4. Put those public values in config.js as supabaseUrl and supabaseAnonKey.
+## Features in this native build
 
-The anon/publishable key is designed for browser use. Never put a service_role key, database password or any other secret in this repository. Keep Row Level Security enabled.
+- Native dark interface with a soft lime accent, designed for one-handed phone use.
+- Supabase email/password sign-up, sign-in and persistent sessions.
+- Household creation and one-time invitation-code joining.
+- Household roles: owner, admin, family and guest.
+- Room creation and deletion, with devices grouped by room.
+- Device inventory with category, manufacturer, room assignment and explicit connection status.
+- Automation rules saved as drafts (not falsely reported as running).
+- Manual household presence (home/away), with no GPS tracking.
+- Activity history and actual energy readings, when a real source has populated them.
+- Current weather from Open-Meteo for the configured Heino area.
+- Profile display-name editing and sign-out.
+- Clear loading, error and empty states.
 
-## Supabase Auth redirect setup
+## Device integration status
 
-In **Supabase Dashboard → Authentication → URL Configuration**, set the Site URL to:
+This first native build does not claim to control devices that have not been paired through a real integration. The known Samsung QE43Q67DAUXXN TV remains an inventory item until a supported local controller is connected. No device status, energy value or automation execution is fabricated.
 
-    https://echoairgroup.github.io/smart-home/
+The app keeps the existing free Supabase backend. It does not embed a service-role key. Only the project's public publishable key is used by the Android client.
 
-Add the same URL to the Redirect URLs allow-list. The app sends email confirmation links back to the current Haven deployment path. When you later deploy to another domain, add that domain and path to the allow-list as well.
+## Build
 
-## 2. Run locally
-Serve this folder over HTTP (not by opening index.html as a file). For example:
+Requirements:
+- Android Studio with Android SDK 37.
+- JDK 21 (JDK 17+ is required by the Android toolchain).
+- Gradle 9.8.2.
 
-    python -m http.server 8080
+Open this repository as an Android project in Android Studio and allow Gradle sync. The GitHub Actions workflow builds a debug APK on pushes and pull requests and publishes it as an artifact.
 
-Open http://localhost:8080. After configuring Supabase, create an account and then create the household. That first account becomes Owner. In Gezin, create an invitation code. The invited person creates their own account and pastes the code into the optional invitation field on the login/sign-up form.
+For local builds, run the assembleDebug task from Android Studio or with Gradle 9.8.2 installed:
 
-## 3. Deploy
-Deploy this repository as a static site on a free HTTPS hosting plan. Set the repository root as the site root; there is no build command. The service worker and PWA install prompt require HTTPS (localhost is also supported).
+    gradle --no-daemon assembleDebug
 
-## Privacy and data
-Household data is scoped by household_id. SQL policies ensure users can only read data for households they belong to. Owner/admin manage rooms, device inventory and automation drafts. Only the Owner may change roles. Family can read household details; Guest can read rooms and devices. Members may update only their own presence; owners/admins can correct a member status. Presence is manual and no GPS/background tracking is used. Invitation tokens are stored hashed and expire after seven days. Weather uses fixed public coordinates for Heino; no personal location is collected.
+The APK is written to app/build/outputs/apk/debug/app-debug.apk.
 
-## Development
-Plain HTML, CSS and modern browser JavaScript; no build tool or backend server process is required. Supabase JS is loaded from the esm.sh CDN only after configuration. Weather comes directly from Open-Meteo. The service worker caches only the app shell, not private household data.
+## Supabase configuration
+
+The project URL and publishable key can be overridden with Gradle properties, environment variables, or local.properties. Defaults point to the existing Haven project and its public publishable key.
+
+For local overrides, create local.properties (never commit it):
+
+    SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+    SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+
+The existing supabase/schema.sql remains the source of truth for the database. This native app does not require a schema migration for the features above.
+
+## CI
+
+GitHub Actions builds a debug APK and publishes it as a workflow artifact. CI uses only the public publishable key and does not need a privileged Supabase secret.
