@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Kitchen
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.MeetingRoom
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
@@ -119,10 +121,12 @@ fun HomeScreen(
 
         HeroHomeCard(state, onRefreshWeather)
 
-        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            QuickAction("Add room", Icons.Rounded.MeetingRoom, Modifier.weight(1f), onAddRoom)
-            QuickAction("Add device", Icons.Rounded.Devices, Modifier.weight(1f), onAddDevice)
-            QuickAction("New rule", Icons.Rounded.Bolt, Modifier.weight(1f), onAddAutomation)
+        if (state.canManage) {
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                QuickAction("Add room", Icons.Rounded.MeetingRoom, Modifier.weight(1f), onAddRoom)
+                QuickAction("Add device", Icons.Rounded.Devices, Modifier.weight(1f), onAddDevice)
+                QuickAction("New rule", Icons.Rounded.Bolt, Modifier.weight(1f), onAddAutomation)
+            }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -140,8 +144,8 @@ fun HomeScreen(
                 icon = Icons.Rounded.MeetingRoom,
                 title = "Your rooms will live here",
                 description = "Create rooms to organise devices and make your home easier to understand.",
-                action = "Add your first room",
-                onAction = onAddRoom
+                action = if (state.canManage) "Add your first room" else null,
+                onAction = if (state.canManage) onAddRoom else null
             )
         } else {
             state.rooms.take(3).forEach { room ->
@@ -271,12 +275,12 @@ private fun MetricCard(label: String, value: String, caption: String, icon: Imag
 @Composable
 fun RoomsScreen(state: HavenUiState, onAdd: () -> Unit, onDelete: (String, String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        PageIntro("SPACES", "Rooms", "Organise devices by the spaces in your home.", "Add room", onAdd)
+        PageIntro("SPACES", "Rooms", "Organise devices by the spaces in your home.", if (state.canManage) "Add room" else null, if (state.canManage) onAdd else null)
         if (state.rooms.isEmpty()) {
-            EmptyCard(Icons.Rounded.MeetingRoom, "No rooms yet", "Create a room for your living room, kitchen, bedroom or workspace.", "Create a room", onAdd)
+            EmptyCard(Icons.Rounded.MeetingRoom, "No rooms yet", "Create a room for your living room, kitchen, bedroom or workspace.", if (state.canManage) "Create a room" else null, if (state.canManage) onAdd else null)
         } else {
             state.rooms.forEach { room ->
-                RoomDetailCard(room, state.devices.count { it.roomId == room.id }, onDelete)
+                RoomDetailCard(room, state.devices.count { it.roomId == room.id }, state.canManage, onDelete)
             }
         }
     }
@@ -285,7 +289,7 @@ fun RoomsScreen(state: HavenUiState, onAdd: () -> Unit, onDelete: (String, Strin
 @Composable
 fun DevicesScreen(state: HavenUiState, onAdd: () -> Unit, onDelete: (String, String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        PageIntro("YOUR INVENTORY", "Devices", "Keep a clear list of the technology in every room.", "Register device", onAdd)
+        PageIntro("YOUR INVENTORY", "Devices", "Keep a clear list of the technology in every room.", if (state.canManage) "Register device" else null, if (state.canManage) onAdd else null)
         val connected = state.devices.count { it.connectionState == "connected" }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SmallStat("REGISTERED", state.devices.size.toString(), Modifier.weight(1f))
@@ -293,9 +297,9 @@ fun DevicesScreen(state: HavenUiState, onAdd: () -> Unit, onDelete: (String, Str
             SmallStat("NOT LINKED", (state.devices.size - connected).coerceAtLeast(0).toString(), Modifier.weight(1f))
         }
         if (state.devices.isEmpty()) {
-            EmptyCard(Icons.Rounded.Devices, "No devices registered", "Add devices to your inventory. Haven will only show them as connected after a real integration confirms it.", "Add a device", onAdd)
+            EmptyCard(Icons.Rounded.Devices, "No devices registered", "Add devices to your inventory. Haven will only show them as connected after a real integration confirms it.", if (state.canManage) "Add a device" else null, if (state.canManage) onAdd else null)
         } else {
-            state.devices.forEach { DeviceDetailCard(it, state.rooms, onDelete) }
+            state.devices.forEach { DeviceDetailCard(it, state.rooms, state.canManage, onDelete) }
         }
         InfoPanel(
             title = "Device control is not simulated",
@@ -307,15 +311,15 @@ fun DevicesScreen(state: HavenUiState, onAdd: () -> Unit, onDelete: (String, Str
 @Composable
 fun AutomationsScreen(state: HavenUiState, onAdd: () -> Unit, onDelete: (String, String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        PageIntro("ROUTINES & RULES", "Automations", "Write down the routines you want to build for your home.", "New routine", onAdd)
+        PageIntro("ROUTINES & RULES", "Automations", "Write down the routines you want to build for your home.", if (state.canManage) "New routine" else null, if (state.canManage) onAdd else null)
         InfoPanel(
             title = "Drafts only",
             body = "These rules are stored in your household. They are not executed yet. Reliable automations need a connected hub or always-on controller."
         )
         if (state.automations.isEmpty()) {
-            EmptyCard(Icons.Rounded.Bolt, "No routines yet", "Create a rule with a trigger and an action. It will be saved as a draft.", "Create a routine", onAdd)
+            EmptyCard(Icons.Rounded.Bolt, "No routines yet", "Create a rule with a trigger and an action. It will be saved as a draft.", if (state.canManage) "Create a routine" else null, if (state.canManage) onAdd else null)
         } else {
-            state.automations.forEach { AutomationCard(it, onDelete) }
+            state.automations.forEach { AutomationCard(it, state.canManage, onDelete) }
         }
     }
 }
@@ -584,7 +588,7 @@ private fun RoomSummary(room: RoomRecord, devices: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RoomDetailCard(room: RoomRecord, devices: Int, onDelete: (String, String) -> Unit) {
+private fun RoomDetailCard(room: RoomRecord, devices: Int, canManage: Boolean, onDelete: (String, String) -> Unit) {
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoomIcon(room.icon)
@@ -593,8 +597,10 @@ private fun RoomDetailCard(room: RoomRecord, devices: Int, onDelete: (String, St
                 Text(room.name, color = HavenText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(if (devices == 1) "1 registered device" else "$devices registered devices", color = HavenMuted, fontSize = 10.sp)
             }
-            IconButton(onClick = { onDelete(room.id, room.name) }) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = "Room options", tint = HavenMuted)
+            if (canManage) {
+                IconButton(onClick = { onDelete(room.id, room.name) }) {
+                    Icon(Icons.Rounded.MoreHoriz, contentDescription = "Room options", tint = HavenMuted)
+                }
             }
         }
         Text("Devices are grouped here as inventory until an integration is paired.", color = HavenMuted, fontSize = 10.sp, lineHeight = 15.sp)
@@ -615,7 +621,7 @@ private fun RoomIcon(icon: String) {
 }
 
 @Composable
-private fun DeviceDetailCard(device: DeviceRecord, rooms: List<RoomRecord>, onDelete: (String, String) -> Unit) {
+private fun DeviceDetailCard(device: DeviceRecord, rooms: List<RoomRecord>, canManage: Boolean, onDelete: (String, String) -> Unit) {
     val icon = deviceIcon(device.kind)
     val room = rooms.firstOrNull { it.id == device.roomId }?.name ?: "No room"
     val connected = device.connectionState == "connected"
@@ -635,13 +641,15 @@ private fun DeviceDetailCard(device: DeviceRecord, rooms: List<RoomRecord>, onDe
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Inventory record · " + device.kind, color = HavenMuted, fontSize = 9.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = { onDelete(device.id, device.name) }) { Text("Remove", color = HavenRed, fontSize = 10.sp) }
+            if (canManage) {
+                TextButton(onClick = { onDelete(device.id, device.name) }) { Text("Remove", color = HavenRed, fontSize = 10.sp) }
+            }
         }
     }
 }
 
 @Composable
-private fun AutomationCard(rule: AutomationDraft, onDelete: (String, String) -> Unit) {
+private fun AutomationCard(rule: AutomationDraft, canManage: Boolean, onDelete: (String, String) -> Unit) {
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(HavenOrange.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
@@ -652,8 +660,10 @@ private fun AutomationCard(rule: AutomationDraft, onDelete: (String, String) -> 
                 Text(rule.name, color = HavenText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Text("DRAFT · NOT RUNNING", color = HavenOrange, fontSize = 8.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
             }
-            IconButton(onClick = { onDelete(rule.id, rule.name) }) {
-                Icon(Icons.Rounded.MoreHoriz, contentDescription = "Routine options", tint = HavenMuted)
+            if (canManage) {
+                IconButton(onClick = { onDelete(rule.id, rule.name) }) {
+                    Icon(Icons.Rounded.MoreHoriz, contentDescription = "Routine options", tint = HavenMuted)
+                }
             }
         }
         Spacer(Modifier.height(7.dp))

@@ -8,7 +8,7 @@ plugins {
 
 val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
-    if (file.exists()) file.inputStream().use(::load)
+    if (file.exists()) file.inputStream().use { load(it) }
 }
 
 val supabaseUrl = providers.gradleProperty("SUPABASE_URL")

@@ -92,19 +92,12 @@ fun HavenApp(viewModel: HavenViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
-    LaunchedEffect(state.error, state.notice) {
-        val message = state.error ?: state.notice
-        if (!message.isNullOrBlank()) {
-            snackbar.showSnackbar(message)
-            viewModel.clearMessages()
-        }
-    }
-
     when {
         !state.authReady && state.isLoading -> LoadingScreen()
         state.userId == null -> AuthScreen(
             busy = state.isBusy,
             error = state.error,
+            notice = state.notice,
             onSignIn = viewModel::signIn,
             onSignUp = viewModel::signUp
         )
@@ -129,7 +122,8 @@ fun HavenApp(viewModel: HavenViewModel = viewModel()) {
             onDelete = viewModel::deleteRecord,
             onUpdateName = viewModel::updateName,
             onSignOut = viewModel::signOut,
-            onClearInvite = viewModel::clearInviteCode
+            onClearInvite = viewModel::clearInviteCode,
+            onClearMessages = viewModel::clearMessages
         )
     }
 }
@@ -153,6 +147,7 @@ private fun LoadingScreen() {
 private fun AuthScreen(
     busy: Boolean,
     error: String?,
+    notice: String?,
     onSignIn: (String, String) -> Unit,
     onSignUp: (String, String) -> Unit
 ) {
@@ -214,6 +209,10 @@ private fun AuthScreen(
             if (!error.isNullOrBlank()) {
                 Spacer(Modifier.height(14.dp))
                 MessageBanner(error, isError = true)
+            }
+            if (!notice.isNullOrBlank()) {
+                Spacer(Modifier.height(14.dp))
+                MessageBanner(notice, isError = false)
             }
             Spacer(Modifier.height(20.dp))
             Button(
@@ -301,6 +300,10 @@ private fun HouseholdSetupScreen(
                 Spacer(Modifier.height(12.dp))
                 MessageBanner(state.error, true)
             }
+            if (!state.notice.isNullOrBlank()) {
+                Spacer(Modifier.height(12.dp))
+                MessageBanner(state.notice, false)
+            }
             TextButton(onClick = onSignOut, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text("Sign out", color = HavenMuted)
             }
@@ -330,8 +333,16 @@ private fun HavenMainShell(
     onDelete: (String, String) -> Unit,
     onUpdateName: (String) -> Unit,
     onSignOut: () -> Unit,
-    onClearInvite: () -> Unit
+    onClearInvite: () -> Unit,
+    onClearMessages: () -> Unit
 ) {
+    LaunchedEffect(state.error, state.notice) {
+        val message = state.error ?: state.notice
+        if (!message.isNullOrBlank()) {
+            snackbar.showSnackbar(message)
+            onClearMessages()
+        }
+    }
     var showRoomDialog by rememberSaveable { mutableStateOf(false) }
     var showDeviceDialog by rememberSaveable { mutableStateOf(false) }
     var showAutomationDialog by rememberSaveable { mutableStateOf(false) }
