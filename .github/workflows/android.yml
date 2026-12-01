@@ -27,9 +27,14 @@ jobs:
         with:
           gradle-version: "9.8.2"
       - name: Install Android SDK platform
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager --install "platforms;android-37"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "platforms;android-37" "platform-tools"
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
