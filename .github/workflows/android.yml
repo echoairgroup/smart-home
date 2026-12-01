@@ -38,7 +38,7 @@ jobs:
             echo "Android 17 build-tools package was not found in the preview channel."
             exit 1
           fi
-          sdkmanager --channel=3 --install "platforms;android-37" "$BUILD_TOOLS_PACKAGE" "platform-tools"
+          sdkmanager --channel=3 --install "platforms;android-37.0" "$BUILD_TOOLS_PACKAGE" "platform-tools"
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
