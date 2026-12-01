@@ -2,6 +2,7 @@ package com.echoairgroup.haven.data
 
 import com.echoairgroup.haven.HavenBackend
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
