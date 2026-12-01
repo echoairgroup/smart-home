@@ -391,19 +391,6 @@ private fun Dashboard(userId: String, email: String) {
 }
 
 @Composable
-private fun Brand() {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        Box(Modifier.size(35.dp).clip(RoundedCornerShape(11.dp)).background(Green), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Home, contentDescription = null, tint = Color.White)
-        }
-        Column {
-            Text("haven", color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("SMART HOME", color = Muted, style = MaterialTheme.typography.labelSmall)
-        }
-    }
-}
-
-@Composable
 private fun HouseholdSetup(busy: Boolean, onCreate: (String) -> Unit, onJoin: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("Our home") }
     var code by rememberSaveable { mutableStateOf("") }
