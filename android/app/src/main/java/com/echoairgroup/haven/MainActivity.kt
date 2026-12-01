@@ -166,7 +166,9 @@ private fun Dashboard(userId: String, email: String) {
     val snackbar = remember { SnackbarHostState() }
 
     var home by remember { mutableStateOf<Household?>(null) }
-    var rooms by remember { mutableStateOf(emptyList<Room>()) }
+    var memberRole by remember { mutableStateOf<String?>(null) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var rooms by remember { mutableStateOf(emptyList<Room>())
     var devices by remember { mutableStateOf(emptyList<Device>()) }
     var drafts by remember { mutableStateOf(emptyList<RoutineDraft>()) }
     var activity by remember { mutableStateOf(emptyList<Activity>()) }
@@ -182,18 +184,30 @@ private fun Dashboard(userId: String, email: String) {
 
     suspend fun reloadHousehold() {
         busy = true
+        loadError = null
         try {
             val member = repo.member(userId)
             if (member == null) {
-                home = null; rooms = emptyList(); devices = emptyList(); drafts = emptyList(); activity = emptyList()
+                home = null
+                memberRole = null
+                rooms = emptyList()
+                devices = emptyList()
+                drafts = emptyList()
+                activity = emptyList()
             } else {
+                memberRole = member.role
                 home = repo.home(member.householdId)
                 rooms = repo.rooms(member.householdId)
                 devices = repo.devices(member.householdId)
                 drafts = repo.drafts(member.householdId)
                 activity = repo.activity(member.householdId)
             }
-        } finally { busy = false }
+        } catch (error: Exception) {
+            loadError = error.message ?: "Household data could not be loaded."
+            throw error
+        } finally {
+            busy = false
+        }
     }
 
     suspend fun reloadHomeAssistant() {
@@ -213,7 +227,8 @@ private fun Dashboard(userId: String, email: String) {
             reloadHousehold()
             if (credentials != null) reloadHomeAssistant()
         } catch (e: Exception) {
-            snackbar.showSnackbar(e.message ?: "Could not load household data.")
+            loadError = e.message ?: "Could not load household data."
+            snackbar.showSnackbar(loadError!!)
         }
     }
 
@@ -234,7 +249,20 @@ private fun Dashboard(userId: String, email: String) {
         }
     }
 
-    if (busy && home == null) { LoadingView(); return }
+    if (busy && home == null && loadError == null) { LoadingView(); return }
+    if (home == null && loadError != null) {
+        InitialLoadError(loadError!!) {
+            scope.launch {
+                try {
+                    reloadHousehold()
+                    if (credentials != null) reloadHomeAssistant()
+                } catch (error: Exception) {
+                    snackbar.showSnackbar(error.message ?: "Retry failed.")
+                }
+            }
+        }
+        return
+    }
     if (home == null) {
         HouseholdSetup(
             busy = busy,
@@ -318,8 +346,8 @@ private fun Dashboard(userId: String, email: String) {
                             }
                         }
                     )
-                    HavenTab.ROOMS -> RoomsPage(rooms, devices) { addRoom = true }
-                    HavenTab.DEVICES -> DevicesPage(devices, rooms, entities, haOnline, { addDevice = true }) { entity, action ->
+                    HavenTab.ROOMS -> RoomsPage(rooms, devices, canManage = memberRole in setOf("owner", "admin")) { addRoom = true }
+                    HavenTab.DEVICES -> DevicesPage(devices, rooms, entities, haOnline, canManage = memberRole in setOf("owner", "admin"), onAdd = { addDevice = true }) { entity, action ->
                         val cfg = credentials ?: return@DevicesPage
                         scope.launch {
                             try {
@@ -334,7 +362,7 @@ private fun Dashboard(userId: String, email: String) {
                             } catch (e: Exception) { snackbar.showSnackbar(e.message ?: "Device command failed.") }
                         }
                     }
-                    HavenTab.ROUTINES -> RoutinesPage(drafts, entities, haOnline, { addDraft = true }) { entity ->
+                    HavenTab.ROUTINES -> RoutinesPage(drafts, entities, haOnline, canManage = memberRole in setOf("owner", "admin"), onAdd = { addDraft = true }) { entity ->
                         val cfg = credentials ?: return@RoutinesPage
                         scope.launch {
                             try {
@@ -344,7 +372,7 @@ private fun Dashboard(userId: String, email: String) {
                         }
                     }
                     HavenTab.MORE -> MorePage(
-                        email, home!!, credentials, haOnline, entities, inviteCode,
+                        email, home!!, memberRole ?: "family", credentials, haOnline, entities, inviteCode,
                         onConnect = { url, token -> connectHomeAssistant(url, token) },
                         onDisconnect = { TokenVault.clear(context); credentials = null; entities = emptyList(); haOnline = false },
                         onInvite = { role ->
@@ -509,11 +537,15 @@ private fun QuickCard(title: String, subtitle: String, icon: androidx.compose.ui
 }
 
 @Composable
-private fun RoomsPage(rooms: List<Room>, devices: List<Device>, onAdd: () -> Unit) {
+private fun RoomsPage(rooms: List<Room>, devices: List<Device>, canManage: Boolean, onAdd: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().background(Paper), contentPadding = PaddingValues(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             PageTitle("Rooms", "Organise devices by the spaces in your home.")
-            Button(onClick = onAdd, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Icon(Icons.Default.Add, contentDescription = null); Text("Add room") }
+            if (canManage) {
+                Button(onClick = onAdd, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Icon(Icons.Default.Add, contentDescription = null); Text("Add room") }
+            } else {
+                Text("Room changes are managed by a household owner or admin.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
         }
         if (rooms.isEmpty()) item { EmptyPanel("No rooms yet", "Add Living room, Kitchen, Bedroom or another room.") }
         items(rooms, key = { it.id }) { room ->
@@ -532,11 +564,13 @@ private fun RoomsPage(rooms: List<Room>, devices: List<Device>, onAdd: () -> Uni
 }
 
 @Composable
-private fun DevicesPage(devices: List<Device>, rooms: List<Room>, entities: List<HaEntity>, online: Boolean, onAdd: () -> Unit, onAction: (HaEntity, String) -> Unit) {
+private fun DevicesPage(devices: List<Device>, rooms: List<Room>, entities: List<HaEntity>, online: Boolean, canManage: Boolean, onAdd: () -> Unit, onAction: (HaEntity, String) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().background(Paper), contentPadding = PaddingValues(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             PageTitle("Devices", "Your household inventory and live devices.")
-            Button(onClick = onAdd, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Icon(Icons.Default.Add, contentDescription = null); Text("Add device") }
+            if (canManage) {
+                Button(onClick = onAdd, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Icon(Icons.Default.Add, contentDescription = null); Text("Add device") }
+            }
         }
         if (online) {
             item { Heading("LIVE HOME ASSISTANT DEVICES", entities.size.toString()) }
@@ -626,13 +660,15 @@ private fun EntityCard(entity: HaEntity, onAction: (HaEntity, String) -> Unit) {
 }
 
 @Composable
-private fun RoutinesPage(drafts: List<RoutineDraft>, entities: List<HaEntity>, online: Boolean, onAdd: () -> Unit, onRun: (HaEntity) -> Unit) {
+private fun RoutinesPage(drafts: List<RoutineDraft>, entities: List<HaEntity>, online: Boolean, canManage: Boolean, onAdd: () -> Unit, onRun: (HaEntity) -> Unit) {
     val scenes = entities.filter { it.domain == "scene" }
     val automations = entities.filter { it.domain == "automation" }
     LazyColumn(Modifier.fillMaxSize().background(Paper), contentPadding = PaddingValues(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             PageTitle("Routines", "Run real Home Assistant scenes and automations.")
-            Button(onClick = onAdd, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Icon(Icons.Default.Add, contentDescription = null); Text("Save routine idea") }
+            if (canManage) {
+                Button(onClick = onAdd, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Icon(Icons.Default.Add, contentDescription = null); Text("Save routine idea") }
+            }
         }
         if (!online) item { EmptyPanel("Connect Home Assistant", "Live scenes and automations appear after setup.") }
         else {
@@ -641,14 +677,16 @@ private fun RoutinesPage(drafts: List<RoutineDraft>, entities: List<HaEntity>, o
             item { Heading("AUTOMATIONS", automations.size.toString()) }
             items(automations, key = { it.entityId }) { RoutineCard(it, "Run now", onRun) }
         }
-        item { Heading("SAVED IDEAS", drafts.size.toString()) }
-        if (drafts.isEmpty()) item { Text("No routine ideas saved yet.", color = Muted) }
-        items(drafts, key = { it.id }) { draft ->
-            PanelCard {
-                Text(draft.name, color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("WHEN · " + draft.trigger, color = Muted, style = MaterialTheme.typography.bodySmall)
-                Text("THEN · " + draft.action, color = Muted, style = MaterialTheme.typography.bodySmall)
-                Text("DRAFT ONLY", color = Orange, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        if (canManage) {
+            item { Heading("SAVED IDEAS", drafts.size.toString()) }
+            if (drafts.isEmpty()) item { Text("No routine ideas saved yet.", color = Muted) }
+            items(drafts, key = { it.id }) { draft ->
+                PanelCard {
+                    Text(draft.name, color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text("WHEN · " + draft.trigger, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("THEN · " + draft.action, color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("DRAFT ONLY", color = Orange, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -669,7 +707,7 @@ private fun RoutineCard(entity: HaEntity, actionText: String, onRun: (HaEntity) 
 
 @Composable
 private fun MorePage(
-    email: String, home: Household, credentials: HaCredentials?, online: Boolean, entities: List<HaEntity>, inviteCode: String?,
+    email: String, home: Household, myRole: String, credentials: HaCredentials?, online: Boolean, entities: List<HaEntity>, inviteCode: String?,
     onConnect: (String, String) -> Unit, onDisconnect: () -> Unit, onInvite: (String) -> Unit,
     onSignOut: () -> Unit, onRefresh: () -> Unit
 ) {
@@ -685,7 +723,13 @@ private fun MorePage(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(email, color = Ink, fontWeight = FontWeight.SemiBold)
-                        Text("Signed in · " + home.name, color = Muted, style = MaterialTheme.typography.bodySmall)
+                        val roleLabel = when (myRole) {
+                            "owner" -> "Owner"
+                            "admin" -> "Administrator"
+                            "guest" -> "Guest"
+                            else -> "Family member"
+                        }
+                        Text(roleLabel + " · " + home.name, color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 TextButton(onClick = onSignOut) { Text("Sign out", color = Color(0xFFB64E48)) }
@@ -712,21 +756,42 @@ private fun MorePage(
                 if (online) TextButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, contentDescription = null); Text("Refresh devices") }
             }
         }
-        item {
-            PanelCard {
-                Text("Family access", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Create a one-time invitation for someone in your household.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    listOf("family", "admin", "guest").forEach { value ->
-                        FilterChip(selected = role == value, onClick = { role = value }, label = { Text(value.replaceFirstChar { it.uppercase() }) })
+        if (myRole == "owner" || myRole == "admin") {
+            item {
+                PanelCard {
+                    Text("Family access", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text("Create a one-time invitation for someone in your household.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        val allowedRoles = if (myRole == "owner") listOf("family", "admin", "guest") else listOf("family", "guest")
+                        allowedRoles.forEach { value ->
+                            FilterChip(selected = role == value, onClick = { role = value }, label = { Text(value.replaceFirstChar { it.uppercase() }) })
+                        }
+                    }
+                    Button(onClick = { onInvite(role) }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("Create invitation") }
+                    if (inviteCode != null) {
+                        Text("Invitation code", color = GreenDark, fontWeight = FontWeight.Bold)
+                        Text(inviteCode, color = Ink, style = MaterialTheme.typography.titleMedium)
+                        Text("Share privately. This code expires after seven days.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                Button(onClick = { onInvite(role) }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("Create invitation") }
-                if (inviteCode != null) {
-                    Text("Invitation code", color = GreenDark, fontWeight = FontWeight.Bold)
-                    Text(inviteCode, color = Ink, style = MaterialTheme.typography.titleMedium)
-                    Text("Share privately. This code expires after seven days.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InitialLoadError(message: String, onRetry: () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(Paper).padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        PanelCard {
+            Brand()
+            Text("Could not open your home", color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(message, color = Muted, style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onRetry, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Green)) {
+                Icon(Icons.Default.Refresh, contentDescription = null)
+                Text("Try again")
             }
         }
     }

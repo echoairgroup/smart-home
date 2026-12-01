@@ -8,12 +8,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-@Serializable data class Member(@SerialName("household_id") val householdId: String, val role: String)
+@Serializable data class Member(val id: String, @SerialName("household_id") val householdId: String, @SerialName("user_id") val userId: String, val role: String, @SerialName("created_at") val createdAt: String)
 @Serializable data class Household(val id: String, val name: String, @SerialName("created_by") val createdBy: String, @SerialName("created_at") val createdAt: String)
 @Serializable data class Room(val id: String, @SerialName("household_id") val householdId: String, val name: String, val icon: String, @SerialName("created_at") val createdAt: String)
 @Serializable data class Device(val id: String, @SerialName("household_id") val householdId: String, @SerialName("room_id") val roomId: String? = null, val name: String, val kind: String, val manufacturer: String, val integration: String, @SerialName("connection_state") val connectionState: String, @SerialName("external_id") val externalId: String? = null, @SerialName("created_at") val createdAt: String)
-@Serializable data class RoutineDraft(val id: String, val name: String, @SerialName("trigger_description") val trigger: String, @SerialName("action_description") val action: String, val enabled: Boolean, @SerialName("created_at") val createdAt: String)
-@Serializable data class Activity(val id: String, @SerialName("event_type") val eventType: String, val description: String, @SerialName("created_at") val createdAt: String)
+@Serializable data class RoutineDraft(val id: String, @SerialName("household_id") val householdId: String, val name: String, @SerialName("trigger_description") val trigger: String, @SerialName("action_description") val action: String, val enabled: Boolean, @SerialName("created_by") val createdBy: String, @SerialName("created_at") val createdAt: String)
+@Serializable data class Activity(val id: String, @SerialName("household_id") val householdId: String, @SerialName("actor_id") val actorId: String? = null, @SerialName("event_type") val eventType: String, val description: String, @SerialName("created_at") val createdAt: String)
 @Serializable data class RoomInsert(@SerialName("household_id") val householdId: String, val name: String, val icon: String)
 @Serializable data class DeviceInsert(@SerialName("household_id") val householdId: String, @SerialName("room_id") val roomId: String?, val name: String, val kind: String, val manufacturer: String, val integration: String = "manual", @SerialName("connection_state") val connectionState: String = "not_connected")
 @Serializable data class DraftInsert(@SerialName("household_id") val householdId: String, val name: String, @SerialName("trigger_description") val trigger: String, @SerialName("action_description") val action: String, val enabled: Boolean = false, @SerialName("created_by") val createdBy: String)
