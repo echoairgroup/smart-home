@@ -17,7 +17,15 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class HaEntity(val entityId: String, val name: String, val state: String, val domain: String)
+data class HaEntity(
+    val entityId: String,
+    val name: String,
+    val state: String,
+    val domain: String,
+    val unit: String? = null,
+    val currentTemperature: Double? = null,
+    val targetTemperature: Double? = null
+)
 data class HaCredentials(val url: String, val token: String)
 
 object HomeAssistantApi {
@@ -30,12 +38,28 @@ object HomeAssistantApi {
                 val id = item.optString("entity_id")
                 if (!id.contains('.')) continue
                 val attributes = item.optJSONObject("attributes") ?: JSONObject()
-                add(HaEntity(id, attributes.optString("friendly_name", id.substringAfter('.')), item.optString("state"), id.substringBefore('.')))
+                add(HaEntity(
+                    entityId = id,
+                    name = attributes.optString("friendly_name", id.substringAfter('.')),
+                    state = item.optString("state"),
+                    domain = id.substringBefore('.'),
+                    unit = attributes.optString("unit_of_measurement").takeIf { it.isNotBlank() },
+                    currentTemperature = attributes.optDouble("current_temperature").takeIf { attributes.has("current_temperature") },
+                    targetTemperature = attributes.optDouble("temperature").takeIf { attributes.has("temperature") }
+                ))
             }
         }
     }
-    suspend fun service(url: String, token: String, domain: String, action: String, entityId: String) {
-        request(url, token, "/api/services/" + domain + "/" + action, "POST", JSONObject().put("entity_id", entityId).toString())
+    suspend fun service(
+        url: String,
+        token: String,
+        domain: String,
+        action: String,
+        entityId: String,
+        extra: JSONObject = JSONObject()
+    ) {
+        val payload = JSONObject(extra.toString()).put("entity_id", entityId)
+        request(url, token, "/api/services/" + domain + "/" + action, "POST", payload.toString())
     }
     private suspend fun request(url: String, token: String, path: String, method: String, body: String?): String =
         withContext(Dispatchers.IO) { requestBlocking(url, token, path, method, body) }
