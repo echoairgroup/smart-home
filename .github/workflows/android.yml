@@ -31,7 +31,7 @@ jobs:
         with:
           packages: ''
       - name: Install Android SDK platform
-        run: sdkmanager --install "platforms;android-37" "platform-tools"
+        run: sdkmanager --install "platforms;android-36" "platform-tools"
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK

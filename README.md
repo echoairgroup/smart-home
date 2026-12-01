@@ -30,7 +30,7 @@ The app keeps the existing free Supabase backend. It does not embed a service-ro
 ## Build
 
 Requirements:
-- Android Studio with Android SDK 37.
+- Android Studio with Android SDK 36 or newer.
 - JDK 21 (JDK 17+ is required by the Android toolchain).
 - Gradle 9.8.2.
 
